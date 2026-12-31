@@ -58,6 +58,19 @@ body {
 	justify-content: center;
 	align-items: center;
 	visibility: hidden;
+	transition: opacity 0.35s ease, background-color 0.35s ease;
+	z-index: 10;
+}
+
+#status.status--ready {
+	background-color: rgba(18, 24, 32, 0.56);
+	backdrop-filter: blur(5px);
+	-webkit-backdrop-filter: blur(5px);
+}
+
+#status.status--hiding {
+	opacity: 0;
+	pointer-events: none;
 }
 
 #status-splash {
@@ -103,6 +116,67 @@ body {
 	text-align: center;
 	z-index: 1;
 }
+
+#status-ready {
+	display: none;
+	flex-direction: column;
+	align-items: center;
+	gap: 14px;
+	padding: 24px;
+	text-align: center;
+	z-index: 2;
+}
+
+#status-start-btn {
+	appearance: none;
+	-webkit-appearance: none;
+	cursor: pointer;
+	border: 3px solid #fff7e6;
+	border-radius: 999px;
+	padding: clamp(14px, 2.2vw, 20px) clamp(34px, 6vw, 56px);
+	font-family: 'Noto Sans TC', 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+	font-size: clamp(20px, 3vw, 28px);
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	color: #3a2414;
+	background: linear-gradient(180deg, #ffe7a8 0%, #f7b955 100%);
+	box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36), inset 0 2px 0 rgba(255, 255, 255, 0.72);
+	transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+	animation: emotionIslePulse 2.2s ease-in-out infinite;
+	touch-action: manipulation;
+}
+
+#status-start-btn:hover {
+	filter: brightness(1.06);
+	transform: scale(1.05);
+	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42), inset 0 2px 0 rgba(255, 255, 255, 0.85);
+}
+
+#status-start-btn:active {
+	transform: scale(0.97);
+}
+
+#status-start-btn:focus-visible {
+	outline: 3px solid #fff7e6;
+	outline-offset: 4px;
+}
+
+#status-start-hint {
+	font-family: 'Noto Sans TC', 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+	font-size: clamp(13px, 1.8vw, 17px);
+	color: rgba(255, 248, 232, 0.92);
+	text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+	letter-spacing: 0.04em;
+}
+
+@keyframes emotionIslePulse {
+	0%, 100% {
+		transform: scale(1);
+	}
+	50% {
+		transform: scale(1.04);
+	}
+}
 		</style>
 		<link id="-gd-engine-icon" rel="icon" type="image/png" href="TestWeb.icon.png" />
 <link rel="apple-touch-icon" href="TestWeb.apple-touch-icon.png"/>
@@ -122,36 +196,92 @@ body {
 			<img id="status-splash" class="show-image--true fullsize--true use-filter--true" src="TestWeb.png" alt="">
 			<progress id="status-progress"></progress>
 			<div id="status-notice"></div>
+			<div id="status-ready">
+				<button id="status-start-btn" type="button">▶ 點擊開始遊戲</button>
+				<div id="status-start-hint">載入完成・點擊即可開啟背景音樂與音效</div>
+			</div>
 		</div>
 
 		<script src="TestWeb.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"ensureCrossOriginIsolationHeaders":true,"executable":"TestWeb","experimentalVK":false,"fileSizes":{"TestWeb.pck":36474960,"TestWeb.wasm":43699190},"focusCanvas":true,"gdextensionLibs":[],"serviceWorker":"TestWeb.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"ensureCrossOriginIsolationHeaders":true,"executable":"TestWeb","experimentalVK":false,"fileSizes":{"TestWeb.pck":41560416,"TestWeb.wasm":43699190},"focusCanvas":true,"gdextensionLibs":[],"serviceWorker":"TestWeb.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
 (function () {
+	const canvas = document.getElementById('canvas');
 	const statusOverlay = document.getElementById('status');
+	const statusSplash = document.getElementById('status-splash');
 	const statusProgress = document.getElementById('status-progress');
 	const statusNotice = document.getElementById('status-notice');
+	const statusReady = document.getElementById('status-ready');
+	const statusStartBtn = document.getElementById('status-start-btn');
+
+	window.__emotionIsleHasStartGate = true;
+	window.__emotionIsleWebStarted = false;
 
 	let initializing = true;
 	let statusMode = '';
+	let entered = false;
 
 	function setStatusMode(mode) {
 		if (statusMode === mode || !initializing) {
 			return;
 		}
 		if (mode === 'hidden') {
-			statusOverlay.remove();
+			statusMode = 'hidden';
 			initializing = false;
+			statusOverlay.classList.add('status--hiding');
+			if (canvas && typeof canvas.focus === 'function') {
+				canvas.focus();
+			}
+			setTimeout(() => {
+				if (statusOverlay && statusOverlay.parentNode) {
+					statusOverlay.remove();
+				}
+			}, 360);
 			return;
 		}
 		statusOverlay.style.visibility = 'visible';
+		statusOverlay.classList.toggle('status--ready', mode === 'ready');
+		if (statusSplash) {
+			statusSplash.style.display = mode === 'ready' ? 'none' : '';
+		}
 		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
 		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusReady.style.display = mode === 'ready' ? 'flex' : 'none';
 		statusMode = mode;
+		if (mode === 'ready' && statusStartBtn) {
+			statusStartBtn.focus({ preventScroll: true });
+		}
 	}
+
+	function enterGame() {
+		if (entered) {
+			return;
+		}
+		entered = true;
+		try {
+			if (typeof GodotAudio !== 'undefined' && GodotAudio.ctx && GodotAudio.ctx.state !== 'running') {
+				GodotAudio.ctx.resume();
+			}
+		} catch (e) {}
+		window.__emotionIsleWebStarted = true;
+		if (typeof window.__emotionIsleStartBgm === 'function') {
+			window.__emotionIsleStartBgm();
+		}
+		setStatusMode('hidden');
+	}
+
+	if (statusStartBtn) {
+		statusStartBtn.addEventListener('click', enterGame);
+	}
+	window.addEventListener('keydown', (event) => {
+		if (statusMode === 'ready' && (event.key === 'Enter' || event.key === ' ')) {
+			event.preventDefault();
+			enterGame();
+		}
+	});
 
 	function setStatusNotice(text) {
 		while (statusNotice.lastChild) {
@@ -225,7 +355,7 @@ const engine = new Engine(GODOT_CONFIG);
 				}
 			},
 		}).then(() => {
-			setStatusMode('hidden');
+			setStatusMode('ready');
 		}, displayFailureNotice);
 	}
 }());
